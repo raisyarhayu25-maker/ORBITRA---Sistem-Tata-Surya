@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tugas Grafika Komputer 3D - Simulasi Tata Surya</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #0b0f19;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        .panel-flat {
+            background-color: #1e293b;
+            border: 1px solid #334155;
+        }
+    
+@media (max-width:768px){
+    #panel-info{
+        width:90% !important;
+        left:5% !important;
+        top:auto !important;
+        bottom:90px !important;
+    }
+    #hud-pesawat{
+        width:90% !important;
+        right:5% !important;
+    }
+    .panel-flat{
+        font-size:12px;
+    }
+}
+#mobile-controls{
+    position:fixed;
+    bottom:90px;
+    right:15px;
+    display:none;
+    flex-direction:column;
+    gap:10px;
+    z-index:9999;
+}
+#mobile-controls button{
+    width:60px;
+    height:60px;
+    border:none;
+    border-radius:50%;
+    font-size:22px;
+}
+@media (max-width:768px){
+    #mobile-controls{display:flex;}
+}
+
+</style>
+</head>
+<body class="text-slate-200 select-none">
+
+    <!-- Canvas Utama WebGL -->
+    <canvas id="canvas-3d" class="absolute top-0 left-0 w-full h-full z-0"></canvas>
+    <div id="crosshair" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none">
+        <div class="w-10 h-10 border border-dashed border-white/40 rounded-full flex items-center justify-center">
+            <div class="w-1.5 h-1.5 bg-white/60 rounded-full"></div>
+        </div>
+    </div>
+
+    <!-- Header Judul Tugas -->
+    <div class="absolute top-4 left-4 z-10">
+        <div class="panel-flat p-4 rounded-lg shadow-lg">
+            <h1 class="text-base font-bold tracking-wide uppercase text-blue-400">ORBITRA</h1>
+            <p class="text-[10px] text-slate-400 font-mono mt-0.5">Praktikum Grafkom - NIM: 2513025004</p>
+        </div>
+    </div>
+
+    <!-- Panel Informasi Planet (Kiri) -->
+    <div id="panel-info" class="absolute left-4 top-24 bottom-20 w-80 panel-flat rounded-lg p-5 flex flex-col gap-4 transform -translate-x-[120%] transition-transform duration-300 z-10 overflow-y-auto">
+        <div class="flex justify-between items-center border-b border-slate-700 pb-2">
+            <h2 id="info-nama" class="text-xl font-bold text-blue-400">Bumi</h2>
+            <button onclick="tutupPanel()" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 active:bg-slate-850 rounded text-slate-200 hover:text-white text-xs font-semibold transition-colors">Tutup</button>
+        </div>
+        <div class="space-y-3 text-xs">
+            <div>
+                <span class="text-slate-400 block">Jarak dari Pusat:</span>
+                <span id="info-jarak" class="font-semibold font-mono">149.6 Juta Km</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block">Suhu Rata-rata:</span>
+                <span id="info-suhu" class="font-semibold font-mono">15 °C</span>
+            </div>
+            <div>
+                <span class="text-slate-400 block">Keterangan:</span>
+                <p id="info-deskripsi" class="text-slate-300 mt-1 leading-relaxed">
+                    Planet ketiga dari Matahari yang memiliki kehidupan dan air cair stabil.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Panel Kontrol Utama (Bawah) -->
+    <div class="absolute bottom-4 left-4 right-4 panel-flat rounded-lg p-4 flex flex-wrap justify-between items-center gap-4 z-10">
+        <div class="flex items-center gap-2">
+            <button id="btn-pause" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold transition-colors">
+                Pause Orbit
+            </button>
+            <button id="btn-reset" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-xs font-semibold transition-colors">
+                Reset Kamera
+            </button>
+            <button id="btn-terbang" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-bold transition-colors">
+                Terbangkan Pesawat
+            </button>
+        </div>
+
+        <!-- Slider Kecepatan Orbit -->
+        <div class="flex items-center gap-3 text-xs">
+            <span class="text-slate-400">Kecepatan Orbit:</span>
+            <input id="slider-speed" type="range" min="0" max="3" step="0.2" value="1" class="w-32 accent-blue-500">
+            <span id="speed-indicator" class="font-mono text-blue-400">1.0x</span>
+        </div>
+    </div>
+
+    <!-- HUD Navigasi Kokpit (Kanan Atas) -->
+    <div id="hud-pesawat" class="hidden absolute top-4 right-4 w-64 panel-flat rounded-lg p-4 z-10 text-xs font-mono">
+        <h3 class="font-bold text-blue-400 mb-2 border-b border-slate-700 pb-1">KOKPIT PESAWAT</h3>
+        <div class="space-y-1.5">
+            <div class="flex justify-between">
+                <span>Kecepatan:</span>
+                <span id="hud-kecepatan" class="text-emerald-400">0.0</span>
+            </div>
+            <div class="flex justify-between">
+                <span>Posisi:</span>
+                <span id="hud-posisi" class="text-blue-300">X: 0, Y: 0, Z: 0</span>
+            </div>
+        </div>
+        <div class="mt-3 pt-2 border-t border-slate-700 text-[10px] text-slate-400">
+            <p class="font-bold text-slate-300">CARA KONTROL:</p>
+            <ul class="list-disc list-inside mt-1">
+                <li>Gerakkan Mouse = Belok</li>
+                <li>Key [W] / [S] = Maju / Mundur</li>
+            </ul>
+        </div>
+    </div>
+
+    
+<div id="mobile-controls">
+<button id="btn-maju">▲</button>
+<button id="btn-mundur">▼</button>
+</div>
+
+<!-- Import Library WebGL -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        // --- DATA BAHAN TATA SURYA ---
+        const dataPlanets = [
+            { id: 'sun', nama: 'Matahari', warna: 0xffaa00, ukuran: 4.0, jarak: 0, speed: 0, suhu: '5,500 °C', desc: 'Bintang pusat tata surya kita yang memancarkan energi panas.' },
+            { id: 'mercury', nama: 'Merkurius', warna: 0x9e9e9e, ukuran: 0.6, jarak: 6.5, speed: 0.03, suhu: '167 °C', desc: 'Planet paling kecil dan paling dekat dengan Matahari.' },
+            { id: 'venus', nama: 'Venus', warna: 0xe3bb76, ukuran: 1.0, jarak: 9.0, speed: 0.015, suhu: '462 °C', desc: 'Planet terpanas di tata surya akibat atmosfernya yang sangat tebal.' },
+            { id: 'earth', nama: 'Bumi', warna: 0x2255ff, ukuran: 1.1, jarak: 12.0, speed: 0.01, suhu: '15 °C', desc: 'Planet tempat tinggal kita yang kaya akan air liquid dan oksigen.' },
+            { id: 'mars', nama: 'Mars', warna: 0xc1440e, ukuran: 0.8, jarak: 15.0, speed: 0.008, suhu: '-63 °C', desc: 'Planet merah berbatu yang memiliki gunung Olympus Mons.' },
+            { id: 'jupiter', nama: 'Jupiter', warna: 0xd8ca9d, ukuran: 2.0, jarak: 20.0, speed: 0.004, suhu: '-108 °C', desc: 'Planet gas terbesar dengan badai raksasa bintik merah.' }
+        ];
+
+        // --- DEKLARASI VARIABEL UTAMA ---
+        let scene, kamera, renderer, kontrolKamera;
+        let listPlanetMesh = [];
+        let listGarisOrbit = [];
+        let bulanMesh, sudutBulan = 0;
+        
+        // State Kontrol Aplikasi
+        let orbitJalan = true;
+        let speedMultiplier = 1.0;
+        let planetTerpilih = null;
+
+        // State Pesawat & Kendali
+        let modePesawat = false;
+        let pesawatMesh;
+        let speedPesawat = 0;
+        let inputKeys = {};
+        let mousePos = { x: 0, y: 0 };
+
+        // Raycast untuk klik objek
+        const raycaster = new THREE.Raycaster();
+        const mouseVector = new THREE.Vector2();
+
+        // --- BOOTSTRAP APLIKASI ---
+        function init() {
+            // 1. Scene & Kamera
+            scene = new THREE.Scene();
+            kamera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            kamera.position.set(0, 25, 45);
+
+            // 2. Renderer
+            renderer = new THREE.WebGLRenderer({
+                canvas: document.getElementById('canvas-3d'),
+                antialias: true
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+
+            // 3. Orbit Controls (Kamera Putar)
+            kontrolKamera = new THREE.OrbitControls(kamera, renderer.domElement);
+            kontrolKamera.enableDamping = true;
+            kontrolKamera.dampingFactor = 0.05;
+            kontrolKamera.maxDistance = 150;
+
+            // 4. Pencahayaan
+            // Cahaya Matahari menyebar dari pusat (X:0, Y:0, Z:0)
+            const cahayaPusat = new THREE.PointLight(0xffffff, 2.5, 300);
+            scene.add(cahayaPusat);
+
+            // Cahaya ambient tipis biar bagian planet yang membelakangi matahari ga gelap gulita
+            const cahayaLatar = new THREE.AmbientLight(0x1e293b, 0.4);
+            scene.add(cahayaLatar);
+
+            // 5. Bikin Elemen Lingkungan & Objek
+            bikinBintangProsedural();
+            bikinSistemPlanet();
+            bikinPesawatSederhana();
+
+            // 6. Jalankan Event Listeners
+            setupEvents();
+        }
+
+        // --- PROSEDURAL GENERATOR BINTANG ---
+        function bikinBintangProsedural() {
+            const geom = new THREE.BufferGeometry();
+            const total = 800;
+            const posisi = new Float32Array(total * 3);
+
+            for(let i = 0; i < total * 3; i += 3) {
+                // Sebarkan bintang melingkar di radius kejauhan
+                const r = 100 + Math.random() * 80;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos((Math.random() * 2) - 1);
+
+                posisi[i] = r * Math.sin(phi) * Math.cos(theta);
+                posisi[i+1] = r * Math.sin(phi) * Math.sin(theta);
+                posisi[i+2] = r * Math.cos(phi);
+            }
+
+            geom.setAttribute('position', new THREE.BufferAttribute(posisi, 3));
+            const mat = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 0.5,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            const bintang = new THREE.Points(geom, mat);
+            scene.add(bintang);
+        }
+
+        // --- INSTANSIASI PLANET ---
+        function bikinSistemPlanet() {
+            dataPlanets.forEach(p => {
+                const groupOrbit = new THREE.Group();
+                scene.add(groupOrbit);
+
+                // Material khusus Matahari (tidak dipengaruhi bayangan / memancarkan cahaya)
+                let mat;
+                if (p.id === 'sun') {
+                    mat = new THREE.MeshBasicMaterial({ color: p.warna });
+                } else {
+                    mat = new THREE.MeshStandardMaterial({
+                        color: p.warna,
+                        roughness: 0.7,
+                        metalness: 0.1
+                    });
+                }
+
+                // Mesh Bola Planet
+                const geom = new THREE.SphereGeometry(p.ukuran, 24, 24);
+                const mesh = new THREE.Mesh(geom, mat);
+                mesh.position.x = p.jarak;
+                groupOrbit.add(mesh);
+
+                // Simpan metadata buat diklik nantinya
+                mesh.userData = {
+                    nama: p.nama,
+                    jarak: p.jarak + ' Satuan',
+                    suhu: p.suhu,
+                    desc: p.desc
+                };
+
+                // Bikin satelit alami khusus Bumi (Bulan)
+                if (p.id === 'earth') {
+                    const geoBulan = new THREE.SphereGeometry(0.2, 12, 12);
+                    const matBulan = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.9 });
+                    bulanMesh = new THREE.Mesh(geoBulan, matBulan);
+                    bulanMesh.position.x = 1.8; // jarak bulan ke bumi
+                    mesh.add(bulanMesh);
+                }
+
+                // Gambar garis lintasan orbit datar melingkar
+                if (p.jarak > 0) {
+                    const geomLintasan = new THREE.BufferGeometry();
+                    const titikArray = [];
+                    for(let i = 0; i <= 64; i++) {
+                        const theta = (i / 64) * Math.PI * 2;
+                        titikArray.push(new THREE.Vector3(Math.cos(theta) * p.jarak, 0, Math.sin(theta) * p.jarak));
+                    }
+                    geomLintasan.setFromPoints(titikArray);
+                    const matLintasan = new THREE.LineBasicMaterial({
+                        color: 0x475569,
+                        transparent: true,
+                        opacity: 0.3
+                    });
+                    const garis = new THREE.Line(geomLintasan, matLintasan);
+                    scene.add(garis);
+                    listGarisOrbit.push(garis);
+                }
+
+                listPlanetMesh.push({
+                    mesh: mesh,
+                    group: groupOrbit,
+                    speed: p.speed,
+                    sudut: Math.random() * Math.PI * 2
+                });
+            });
+        }
+
+        // --- MODEL PESAWAT SEDERHANA (STUDENT PROJECT VIBE) ---
+        function bikinPesawatSederhana() {
+            pesawatMesh = new THREE.Group();
+
+            // Badan pesawat (Silinder miring hadap depan)
+            const geoBadan = new THREE.CylinderGeometry(0.2, 0.3, 1.5, 8);
+            geoBadan.rotateX(Math.PI / 2);
+            const matBadan = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.5 });
+            const badan = new THREE.Mesh(geoBadan, matBadan);
+            pesawatMesh.add(badan);
+
+            // Sayap (Box datar mendatar)
+            const geoSayap = new THREE.BoxGeometry(1.4, 0.05, 0.5);
+            const matSayap = new THREE.MeshStandardMaterial({ color: 0x3b82f6 });
+            const sayap = new THREE.Mesh(geoSayap, matSayap);
+            sayap.position.set(0, 0, -0.1);
+            pesawatMesh.add(sayap);
+
+            // Posisi awal pesawat (agak tinggi)
+            pesawatMesh.position.set(0, 6, 20);
+            pesawatMesh.visible = false;
+            scene.add(pesawatMesh);
+        }
+
+        // --- SISTEM GERAK FLIGHT SIMULATOR ---
+        function kendaliPesawat() {
+            if (!modePesawat) return;
+
+            // 1. Belok Arah terbang mengikuti kursor mouse (kemudi bebas)
+            // ditambahkan zona mati kecil (deadzone 0.05) biar pesawat ga mutar terus waktu kursor di tengah
+            const deadzone = 0.05;
+            if (Math.abs(mousePos.x) > deadzone) {
+                pesawatMesh.rotation.y -= mousePos.x * 0.02; // belok yaw
+            }
+            if (Math.abs(mousePos.y) > deadzone) {
+                pesawatMesh.rotation.x += mousePos.y * 0.015; // naik-turun pitch
+            }
+
+            // Batasi rotasi menanjak agar tidak berputar jungkir balik (maksimal 70 derajat)
+            pesawatMesh.rotation.x = Math.max(-1.2, Math.min(1.2, pesawatMesh.rotation.x));
+
+            // Efek aerodinamis miring dikit waktu belok
+            pesawatMesh.rotation.z = -mousePos.x * 0.3;
+
+            // 2. Maju / Mundur pakai tombol keyboard W & S
+            let speedTarget = 0;
+            if (inputKeys['w']) speedTarget = 0.4;
+            if (inputKeys['s']) speedTarget = -0.15;
+
+            // Akselerasi inersia yang halus (efek beban mesin)
+            speedPesawat = THREE.MathUtils.lerp(speedPesawat, speedTarget, 0.05);
+
+            // Cari arah depan moncong pesawat
+            const arahMaju = new THREE.Vector3(0, 0, 1);
+            arahMaju.applyQuaternion(pesawatMesh.quaternion);
+            arahMaju.normalize();
+
+            // Geser posisi pesawat di ruang 3D
+            pesawatMesh.position.addScaledVector(arahMaju, speedPesawat);
+
+            // 3. Kamera nempel di belakang pesawat (Chase Camera)
+            const jarakEkor = new THREE.Vector3(0, 1.0, -3.5);
+            jarakEkor.applyQuaternion(pesawatMesh.quaternion);
+            
+            const posisiKameraTarget = pesawatMesh.position.clone().add(jarakEkor);
+            kamera.position.lerp(posisiKameraTarget, 0.1);
+            
+            // Kamera selalu memandang ke moncong pesawat depan
+            const pandangDepan = pesawatMesh.position.clone().add(arahMaju.multiplyScalar(4));
+            kamera.lookAt(pandangDepan);
+
+            // Update statistik kokpit
+            document.getElementById('hud-kecepatan').textContent = (Math.abs(speedPesawat) * 100).toFixed(0) + " Knots";
+            document.getElementById('hud-posisi').textContent = `X:${pesawatMesh.position.x.toFixed(0)} Y:${pesawatMesh.position.y.toFixed(0)} Z:${pesawatMesh.position.z.toFixed(0)}`;
+        }
+
+        // --- SETUP LISTENERS & INTERAKSI ---
+        function setupEvents() {
+            const canvasEl = document.getElementById('canvas-3d');
+
+            // Deteksi Resize Layar
+            window.addEventListener('resize', () => {
+                kamera.aspect = window.innerWidth / window.innerHeight;
+                kamera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // Ambil Input Gerakan Mouse
+
+window.addEventListener('touchmove', (e) => {
+    const touch = e.touches[0];
+    mousePos.x = (touch.clientX / window.innerWidth) * 2 - 1;
+    mousePos.y = -(touch.clientY / window.innerHeight) * 2 + 1;
+}, {passive:true});
+
+            window.addEventListener('mousemove', (e) => {
+                // Konversi koordinat layar biasa menjadi koordinat WebGL (-1 sampe 1)
+                mousePos.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mousePos.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            });
+
+            // Deteksi Klik Kiri langsung pada Canvas (Menghindari bug event bubbling tombol HTML)
+            canvasEl.addEventListener('click', () => {
+                if (modePesawat) return; // skip klik raycast waktu nerbangin pesawat
+
+                // Update koordinat raycast sebelum memanggil setFromCamera (Perbaikan Bug 2)
+                mouseVector.x = mousePos.x;
+                mouseVector.y = mousePos.y;
+
+                raycaster.setFromCamera(mouseVector, kamera);
+
+                const queryPlanet = listPlanetMesh.map(p => p.mesh);
+                const hasilKlik = raycaster.intersectObjects(queryPlanet);
+
+                if (hasilKlik.length > 0) {
+                    const targetPlanet = hasilKlik[0].object;
+                    fokusKameraKePlanet(targetPlanet);
+                }
+            });
+
+            // Ambil Input Keyboard W / S
+            window.addEventListener('keydown', (e) => {
+                inputKeys[e.key.toLowerCase()] = true;
+            });
+            window.addEventListener('keyup', (e) => {
+                inputKeys[e.key.toLowerCase()] = false;
+            });
+
+            // Setup Kontrol UI Panel Bawah
+            document.getElementById('btn-pause').addEventListener('click', () => {
+                orbitJalan = !orbitJalan;
+                document.getElementById('btn-pause').textContent = orbitJalan ? "Pause Orbit" : "Play Orbit";
+            });
+
+            document.getElementById('btn-reset').addEventListener('click', () => {
+                if (modePesawat) {
+                    pesawatMesh.position.set(0, 6, 20);
+                    pesawatMesh.rotation.set(0, 0, 0);
+                    speedPesawat = 0;
+                    return;
+                }
+                kontrolKamera.target.set(0, 0, 0);
+                kamera.position.set(0, 25, 45);
+                tutupPanel();
+            });
+
+            document.getElementById('btn-terbang').addEventListener('click', beralihModeTerbang);
+
+            // Slider Kecepatan Orbit
+            const slider = document.getElementById('slider-speed');
+            slider.addEventListener('input', (e) => {
+                speedMultiplier = parseFloat(e.target.value);
+                document.getElementById('speed-indicator').textContent = speedMultiplier.toFixed(1) + 'x';
+            });
+        }
+
+        // --- PROSES TRANSISI FOKUS KAMERA ---
+        function fokusKameraKePlanet(meshTarget) {
+            planetTerpilih = meshTarget;
+
+            // Update Konten UI Panel Informasi
+            document.getElementById('info-nama').textContent = meshTarget.userData.nama;
+            document.getElementById('info-jarak').textContent = meshTarget.userData.jarak;
+            document.getElementById('info-suhu').textContent = meshTarget.userData.suhu;
+            document.getElementById('info-deskripsi').textContent = meshTarget.userData.desc;
+
+            // Geser panel biar nongol
+            document.getElementById('panel-info').classList.remove('-translate-x-[120%]');
+
+            // Dekatkan kamera ke koordinat dunia planet tujuan
+            const posDunia = new THREE.Vector3();
+            meshTarget.getWorldPosition(posDunia);
+
+            const posKameraBaru = posDunia.clone().add(new THREE.Vector3(0, 4, 6));
+            
+            // Gerakkan kamera perlahan
+            let frame = 0;
+            const gerakLerp = () => {
+                if (frame < 25) {
+                    kamera.position.lerp(posKameraBaru, 0.15);
+                    kontrolKamera.target.lerp(posDunia, 0.15);
+                    frame++;
+                    requestAnimationFrame(gerakLerp);
+                }
+            };
+            gerakLerp();
+        }
+
+        function tutupPanel() {
+            document.getElementById('panel-info').classList.add('-translate-x-[120%]');
+            planetTerpilih = null;
+        }
+
+        // --- BERALIH MODE NAVIGASI ---
+        function beralihModeTerbang() {
+            modePesawat = !modePesawat;
+
+            if (modePesawat) {
+                tutupPanel();
+                pesawatMesh.visible = true;
+                
+                // Letakkan pesawat tepat di mana kamera berada agar transisi tidak membingungkan
+                pesawatMesh.position.set(kamera.position.x, kamera.position.y - 1, kamera.position.z - 4);
+                pesawatMesh.rotation.set(0, kamera.rotation.y, 0);
+
+                kontrolKamera.enabled = false;
+
+                // Update UI Tombol & HUD
+                document.getElementById('btn-terbang').textContent = "Kembali ke Orbit";
+                document.getElementById('btn-terbang').className = "px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-bold transition-colors";
+                document.getElementById('hud-pesawat').classList.remove('hidden');
+                document.getElementById('crosshair').classList.remove('hidden');
+            } else {
+                pesawatMesh.visible = false;
+                kontrolKamera.enabled = true;
+
+                // Pulihkan UI
+                document.getElementById('btn-terbang').textContent = "Terbangkan Pesawat";
+                document.getElementById('btn-terbang').className = "px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-bold transition-colors";
+                document.getElementById('hud-pesawat').classList.add('hidden');
+                document.getElementById('crosshair').classList.add('hidden');
+
+                // Reset arah pandang kamera
+                kontrolKamera.target.set(0, 0, 0);
+                kamera.position.set(0, 25, 45);
+            }
+        }
+
+        // --- GAME LOOP / ANIMATION LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (orbitJalan) {
+                // Perbarui jalur revolusi planet mengelilingi pusat
+                listPlanetMesh.forEach(p => {
+                    // Rotasi lokal pada sumbu tubuh planet itu sendiri
+                    p.mesh.rotation.y += 0.01 * speedMultiplier;
+
+                    // Gerakan mengorbit Matahari jika radius jarak > 0
+                    if (p.speed > 0) {
+                        p.sudut += p.speed * speedMultiplier * 0.5;
+                        p.mesh.position.x = Math.cos(p.sudut) * p.mesh.userData.jarak.split(' ')[0];
+                        p.mesh.position.z = Math.sin(p.sudut) * p.mesh.userData.jarak.split(' ')[0];
+                    }
+                });
+
+                // Gerakan rotasi Bulan mengitari Bumi
+                if (bulanMesh) {
+                    sudutBulan += 0.04 * speedMultiplier;
+                    bulanMesh.position.x = Math.cos(sudutBulan) * 1.8;
+                    bulanMesh.position.z = Math.sin(sudutBulan) * 1.8;
+                }
+            }
+
+            // Jalankan kendali pesawat jika diaktifkan
+            kendaliPesawat();
+
+            // Mengunci target kamera ke koordinat planet selama mode orbit biasa & ada planet dipilih
+            if (planetTerpilih && !modePesawat) {
+                const posisiTargetPlanet = new THREE.Vector3();
+                planetTerpilih.getWorldPosition(posisiTargetPlanet);
+                kontrolKamera.target.copy(posisiTargetPlanet);
+            }
+
+            if (!modePesawat) {
+                kontrolKamera.update();
+            }
+
+            renderer.render(scene, kamera);
+        }
+
+        
+const btnMaju=document.getElementById('btn-maju');
+const btnMundur=document.getElementById('btn-mundur');
+
+if(btnMaju){
+btnMaju.addEventListener('touchstart',()=>inputKeys['w']=true);
+btnMaju.addEventListener('touchend',()=>inputKeys['w']=false);
+}
+if(btnMundur){
+btnMundur.addEventListener('touchstart',()=>inputKeys['s']=true);
+btnMundur.addEventListener('touchend',()=>inputKeys['s']=false);
+}
+
+// --- MULAI EKSEKUSI ---
+        init();
+        animate();
+    </script>
+</body>
+</html>
